@@ -213,7 +213,7 @@ function paintPick(btn, row, { empty, hint = "" }) {
   btn.querySelector(".rb-tags").innerHTML =
     (row && all && ctx.normDir(row._design) !== ctx.normDir(state.designDir) ? "<span class='rb-tag'>" + esc(ctx.designLabel(row._design)) + "</span>" : "") +
     (row && isNewest(row) && btn.dataset.rb === "run" ? "<span class='rb-tag is-new'>newest</span>" : "");
-  btn.disabled = btn.dataset.rb === "run" ? !row : !ctx.baselineChoices().length && !row;
+  btn.disabled = btn.dataset.rb === "run" ? !ctx.contextRuns().length : !ctx.baselineChoices().length && !row;
 }
 
 // The run going now (Flow): its folder may not be in the run list yet.

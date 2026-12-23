@@ -68,7 +68,7 @@ function recall(design) { return memory()[normDir(design)] || null; }
 
 // ---------------------------------------------------------------- settle
 // Keep the run if it still exists; else the remembered one; else the newest of
-// the active design (or of any design, when this one has none).
+// the active design (never hijacking an open design that has no runs yet).
 function settle() {
   const runs = C.runs;
   if (!runs.length) { C.run = null; C.baseline = ""; return; }
@@ -81,8 +81,13 @@ function settle() {
       C.run = mem.run; C.design = design;
       C.baseline = mem.baseline || ""; C.picked = !!mem.picked;
     } else {
-      const pick = own[0] || runs[0];
-      C.run = pick.tag; C.design = pick._design || design;
+      const pick = own[0] || (!state.designDir ? runs[0] : null);
+      if (pick) {
+        C.run = pick.tag; C.design = pick._design || design;
+      } else {
+        C.run = null; C.design = design; C.baseline = ""; C.picked = false;
+        return;
+      }
       C.picked = false;
     }
   }
@@ -160,7 +165,10 @@ export async function loadRuns({ fresh = false } = {}) {
     C.runs = runs;
     const before = C.run + "\0" + C.design + "\0" + C.baseline;
     settle();
-    if (C.run) await ensureActiveDesignFor(contextRow());
+    // Never silently switch an open project during a passive run listing; only
+    // an explicit setRun() switches the active design (or initial load when no
+    // project is open yet).
+    if (C.run && !state.designDir) await ensureActiveDesignFor(contextRow());
     remember();
     // Run bars repaint; pages ignore "loaded" / "settled" (they asked for it).
     emit(before !== C.run + "\0" + C.design + "\0" + C.baseline ? "settled" : "loaded");
