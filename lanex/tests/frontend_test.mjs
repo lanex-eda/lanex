@@ -1874,6 +1874,45 @@ await checkAsync("context: newest run by default, baseline is the last run befor
   delete globalThis.localStorage;
 });
 
+await checkAsync("context: opening a new project with no runs never switches to another project in all-designs scope", async () => {
+  const store = new Map();
+  globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+  const events = [];
+  globalThis.document = { dispatchEvent: (e) => events.push(e), addEventListener() {} };
+  const CX = await import(toUrl(resolve(MOD, "context.js")));
+  const { state } = await import(toUrl(resolve(MOD, "state.js")));
+  const switched = [];
+  const origSetDesignDir = api.setDesignDir;
+  const origKnownDesigns = api.knownDesigns;
+  const origRuns = api.runs;
+  api.setDesignDir = async (dir) => { switched.push(dir); return { design_dir: dir }; };
+  api.knownDesigns = async () => ({ designs: ["/w/oldproj"] });
+  api.runs = async (dir) => (dir === "/w/oldproj" ? [{ tag: "old_run_1", success: true, started_at: "2026-12-01T10:00" }] : []);
+  try {
+    store.set("ll.runScope", "all");
+    state.designDir = "/w/newproj";
+    CX.openProject("/w/newproj");
+    await CX.loadRuns({ fresh: true });
+    assert.deepEqual(switched, [], "passive loadRuns() must not switch active design dir");
+    assert.equal(state.designDir, "/w/newproj", "open project must stay on the new project");
+    assert.equal(events.some((e) => e.type === "g:active_design_changed"), false, "no project-switch event on passive load");
+    assert.equal(CX.contextRun(), null, "new project with no runs must not adopt another project's run");
+    assert.equal(CX.contextDesign(), "/w/newproj");
+    assert.equal(CX.contextRuns().length, 1, "all-designs runs list remains available for explicit selection");
+    // Explicit selection still switches to the chosen run's design.
+    await CX.setRun("old_run_1", "/w/oldproj");
+    assert.deepEqual(switched, ["/w/oldproj"]);
+    assert.equal(state.designDir, "/w/oldproj");
+    assert.equal(CX.contextRun(), "old_run_1");
+  } finally {
+    api.setDesignDir = origSetDesignDir;
+    api.knownDesigns = origKnownDesigns;
+    api.runs = origRuns;
+    delete globalThis.document;
+    delete globalThis.localStorage;
+  }
+});
+
 check("links: every page change goes through nav.go(), none clicks the rail", () => {
   const files = readdirSync(MOD).filter((f) => f.endsWith(".js")).map((f) => resolve(MOD, f))
     .concat([resolve(MOD, "ide", "main.js"), resolve(MOD, "..", "app.js")]);
